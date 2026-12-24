@@ -1,0 +1,29 @@
+{
+  "name": "twiggy-genie",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev:api": "pnpm --filter @twiggy/api dev",
+    "dev:web": "pnpm --filter @twiggy/web dev",
+    "db:push": "pnpm --filter @twiggy/db push",
+    "db:seed": "pnpm --filter @twiggy/db seed",
+    "test": "vitest run",
+    "eval": "tsx --env-file-if-exists=.env evals/run.ts",
+    "typecheck": "pnpm -r typecheck && tsc -p evals"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "@hono/node-server": "^2.1.13",
+    "@twiggy/api": "workspace:*",
+    "@twiggy/core": "workspace:*",
+    "@twiggy/db": "workspace:*",
+    "@twiggy/genie": "workspace:*",
+    "@types/node": "^26.6.12",
+    "ai": "^7.1.18",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}

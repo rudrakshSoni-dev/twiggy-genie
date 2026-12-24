@@ -1,0 +1,13 @@
+node_modules/
+.env
+.env.*
+!.env.example
+.next/
+dist/
+coverage/
+evals/runs/
+*.log
+.DS_Store
+.data/
+apps/web/next-env.d.ts
+*.tsbuildinfo
