@@ -1,14 +1,15 @@
 // Runs Genie end to end on the dataset intents and scores each run from its tool trace.
-// Usage: pnpm eval [--limit 25] [--ids 1,5,6] [--concurrency 2] [--api http://localhost:8787]
+// Usage: pnpm eval [--limit 25] [--ids 1,5,6] [--concurrency 2] [--rpm 15] [--api http://localhost:8787]
 // Without --api it starts an in-process Twiggy API on an in-memory database.
+// --rpm caps model requests per minute and waits out 429s (the Gemini free tier allows 15/min).
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { serve } from "@hono/node-server";
-import type { ModelMessage } from "ai";
+import { APICallError, wrapLanguageModel, type LanguageModel, type ModelMessage } from "ai";
 import { Commerce, createApp } from "@twiggy/api";
 import type { DishFacts } from "@twiggy/core";
 import { createDb, pushSchema, seedCatalogue } from "@twiggy/db";
-import { connectTwiggy, runTurn } from "@twiggy/genie";
+import { connectTwiggy, defaultModel, runTurn } from "@twiggy/genie";
 import { nextUserMessage, runChecks, type CheckResult, type Intent, type PlacedOrder, type Transcript } from "./checks.js";
 
 const MAX_TURNS = 4;
@@ -19,6 +20,7 @@ const { values } = parseArgs({
     ids: { type: "string" },
     concurrency: { type: "string", default: "2" },
     api: { type: "string" },
+    rpm: { type: "string" },
   },
 });
 
@@ -35,6 +37,43 @@ if (values.ids) {
   intents = intents.filter((i) => ids.has(i.id));
 }
 if (values.limit) intents = intents.slice(0, Number(values.limit));
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Spaces model calls `60s / rpm` apart and retries 429s after the delay Gemini asks for. */
+function throttled(rpm: number): LanguageModel {
+  const gap = 60_000 / rpm;
+  let nextSlot = 0;
+  const slot = async () => {
+    const at = Math.max(Date.now(), nextSlot);
+    nextSlot = at + gap;
+    await sleep(at - Date.now());
+  };
+  return wrapLanguageModel({
+    model: defaultModel() as Parameters<typeof wrapLanguageModel>[0]["model"],
+    middleware: {
+      specificationVersion: "v4",
+      async wrapGenerate({ doGenerate }) {
+        for (let attempt = 0; ; attempt++) {
+          await slot();
+          try {
+            return await doGenerate();
+          } catch (err) {
+            if (!APICallError.isInstance(err) || err.statusCode !== 429 || attempt >= 5) throw err;
+            // Gemini writes the wait as "retry in 47.8s" or, for long ones, "retry in 11h19m36.2s".
+            const [, h, m, sec] = /retry in (?:(\d+)h)?(?:(\d+)m)?([\d.]+)s/i.exec(err.message) ?? [];
+            const secs = sec ? Number(h ?? 0) * 3600 + Number(m ?? 0) * 60 + Number(sec) : 60;
+            // A wait this long is the daily quota, not the per-minute one: give up instead of hanging.
+            if (secs > 300) throw new Error(`Gemini quota exhausted; retry in ${Math.round(secs / 3600)}h`);
+            nextSlot = Math.max(nextSlot, Date.now() + secs * 1000 + 1000);
+          }
+        }
+      },
+    },
+  });
+}
+
+const model = values.rpm ? throttled(Number(values.rpm)) : undefined;
 
 async function startLocalApi(): Promise<{ url: string; stop: () => Promise<void> }> {
   const db = createDb("memory://");
@@ -78,7 +117,7 @@ async function runIntent(base: string, intent: Intent): Promise<RunResult> {
     let userText: string | null = intent.text;
     while (userText && transcript.turns.length < MAX_TURNS) {
       messages.push({ role: "user", content: userText });
-      const turn = await runTurn({ session, messages });
+      const turn = await runTurn({ session, messages, model });
       messages.push(...turn.responseMessages);
       transcript.turns.push({ user: userText, reply: turn.text, trace: turn.trace });
       userText = nextUserMessage(transcript);

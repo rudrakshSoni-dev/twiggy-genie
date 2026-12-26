@@ -1,0 +1,21 @@
+# Twiggy Commerce API (REST + MCP) on Render. The web app deploys separately on Vercel.
+services:
+  - type: web
+    name: twiggy-api
+    runtime: node
+    plan: free
+    # --prod=false keeps tsx (a root devDependency) installed; the API runs from TypeScript source.
+    buildCommand: corepack enable && pnpm install --frozen-lockfile --prod=false
+    startCommand: pnpm --filter @twiggy/api start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      # Neon connection string. The API creates the schema and seeds an empty database on boot.
+      - key: DATABASE_URL
+        sync: false
+      # The web app's "Create a profile" form mints users through POST /v1/test-tokens.
+      - key: ALLOW_TEST_TOKENS
+        value: "true"
+      - key: SIM_SPEED
+        value: "1"

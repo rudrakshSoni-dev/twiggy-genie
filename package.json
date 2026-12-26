@@ -11,6 +11,7 @@
     "eval": "tsx --env-file-if-exists=.env evals/run.ts",
     "typecheck": "pnpm -r typecheck && tsc -p evals"
   },
+  "packageManager": "pnpm@12.9.1",
   "engines": {
     "node": ">=22"
   },
