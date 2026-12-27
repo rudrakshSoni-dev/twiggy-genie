@@ -163,7 +163,6 @@ The three failures:
 - **Gemini free-tier rate limits.** The first eval runs failed with 429s partway through. The runner gained `--rpm` and `--concurrency` flags; full runs use `--rpm 14 --concurrency 1` to stay under 15 requests a minute.
 - **Eval #34 still goes over budget.** After a prompt rule saying a price limit is a hard cap, Genie now names the ₹184 price and asks before going over the ₹150 budget, but the simulated user's "go ahead" still counts as consent. A prompt can't fully hold the budget on the lite model. The real fix is to enforce it on the server (see Roadmap).
 - **Delivery time in UTC.** On the live site, Genie told a user their order would arrive at "4:35 PM" when it was 9:30 PM in India. The API returns `expected_delivery_at` as a UTC timestamp, and the model read it as local time. The Orders panel was right because the browser converts the timestamp. A prompt rule alone wasn't reliable, so orders now also include `expected_delivery_ist` (for example "10:12 PM IST"), worked out on the server, and Genie is told to quote it. All six dataset cities are in IST.
-- **"Main dish" requests returned desserts.** The dataset has no course field, so search works only on dish and cuisine words, and a vague "main dish" query can match desserts. This is still open; a course and budget filter on `search_dishes` is on the Roadmap.
 
 ## Roadmap
 
@@ -174,7 +173,7 @@ The three failures:
   - A `/join/[token]` page where a friend signs in or uses a demo profile, then adds items.
   - Rules: the cart stays single-restaurant, each item is checked against the diet and allergens of the person who adds it, and only the host can preview or place the order. Adding an item bumps the cart version, which already invalidates an outstanding confirmation.
 - **Server-side voice (about a day).** Sarvam speech-to-text and text-to-speech, for Firefox support and better accuracy in Indian languages than the browser's engine.
-- **Course and budget filters on search.** A course field and a server-side budget on `search_dishes` would fix eval misses #20 and #34 and the desserts-for-mains problem.
+- **Course and budget filters on search.** A course field and a server-side budget on `search_dishes` would fix eval misses #20 and #34.
 - **Also:** Langfuse tracing, MCP elicitation for order confirmation, an MCP Apps cart and checkout UI, OAuth 2.1 with PKCE on `/mcp`, and coupons and order tracking to match Swiggy's tool set.
 
 ## Tests
