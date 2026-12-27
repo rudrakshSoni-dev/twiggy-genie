@@ -75,10 +75,11 @@ export async function runTurn(opts: { session: GenieSession; messages: ModelMess
   return { text: result.text, responseMessages: result.responseMessages as ModelMessage[], trace };
 }
 
-export function streamTurn(opts: { session: GenieSession; messages: ModelMessage[]; model?: LanguageModel; onFinish?: () => void }) {
+/** `context` (for example the local time) is appended to the instructions for this turn only. */
+export function streamTurn(opts: { session: GenieSession; messages: ModelMessage[]; model?: LanguageModel; context?: string; onFinish?: () => void }) {
   return streamText({
     model: opts.model ?? defaultModel(),
-    instructions: opts.session.instructions,
+    instructions: opts.context ? `${opts.session.instructions}\n\n${opts.context}` : opts.session.instructions,
     messages: opts.messages,
     tools: opts.session.tools,
     stopWhen: isStepCount(MAX_STEPS),

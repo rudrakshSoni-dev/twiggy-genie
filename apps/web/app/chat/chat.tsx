@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useChat } from "@ai-sdk/react";
+import type { UIMessage } from "ai";
+import { MEAL_SUGGESTION, mealSlot } from "@/lib/meal";
 import { signOut } from "../actions";
 
 const TOOL_LABELS: Record<string, string> = {
@@ -20,7 +22,58 @@ const TOOL_LABELS: Record<string, string> = {
   cancel_order: "Cancelled an order",
 };
 
-const SUGGESTIONS = ["Something spicy under ₹300 that arrives in 30 minutes", "A light lunch", "Where is my order?"];
+const SUGGESTIONS = ["Something spicy under ₹300 that arrives in 30 minutes", "Kuch teekha chahiye 250 ke andar, jaldi", "Where is my order?"];
+
+type Lang = "en-IN" | "hi-IN";
+const LANGS: Record<Lang, string> = { "en-IN": "English (India)", "hi-IN": "हिन्दी" };
+
+/** The DOM typings ship the event types but not the (still prefixed in Chrome) recognizer itself. */
+interface Recognizer {
+  lang: string;
+  interimResults: boolean;
+  continuous: boolean;
+  onresult: ((e: SpeechRecognitionEvent) => void) | null;
+  onend: (() => void) | null;
+  onerror: ((e: SpeechRecognitionErrorEvent) => void) | null;
+  start(): void;
+  stop(): void;
+}
+type RecognizerCtor = new () => Recognizer;
+
+function recognizerCtor(): RecognizerCtor | undefined {
+  const w = window as unknown as { SpeechRecognition?: RecognizerCtor; webkitSpeechRecognition?: RecognizerCtor };
+  return w.SpeechRecognition ?? w.webkitSpeechRecognition;
+}
+
+function load(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+function save(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {}
+}
+
+function speak(message: UIMessage, lang: Lang) {
+  const text = message.parts
+    .map((p) => (p.type === "text" ? p.text : ""))
+    .join(" ")
+    .replace(/₹\s?([\d,]+)/g, "$1 rupees")
+    .replace(/[*_#`]/g, "")
+    .trim();
+  if (!text || !("speechSynthesis" in window)) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = lang;
+  const voices = speechSynthesis.getVoices();
+  const voice = voices.find((v) => v.lang === lang) ?? voices.find((v) => v.lang.startsWith(lang.slice(0, 2)));
+  if (voice) u.voice = voice;
+  speechSynthesis.speak(u);
+}
 
 interface Item {
   dish_id: string;
@@ -46,14 +99,29 @@ const STATUS_LABEL: Record<string, string> = {
 export function Chat({ name }: { name: string }) {
   const [panel, setPanel] = useState<PanelState | null>(null);
   const [input, setInput] = useState("");
+  const [mealChip, setMealChip] = useState<string | null>(null);
+  const [lang, setLang] = useState<Lang>("en-IN");
+  const [readReplies, setReadReplies] = useState(false);
+  const [canListen, setCanListen] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [micError, setMicError] = useState("");
+  const recognizer = useRef<Recognizer | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
+  // useChat keeps its first callbacks, so onFinish reads the voice settings through a ref.
+  const voice = useRef({ lang, readReplies });
+  voice.current = { lang, readReplies };
 
   const refresh = useCallback(async () => {
     const res = await fetch("/api/state", { cache: "no-store" });
     if (res.ok) setPanel(await res.json());
   }, []);
 
-  const { messages, sendMessage, status, error } = useChat({ onFinish: () => void refresh() });
+  const { messages, sendMessage, status, error } = useChat({
+    onFinish: ({ message, isAbort, isError }) => {
+      void refresh();
+      if (voice.current.readReplies && !isAbort && !isError) speak(message, voice.current.lang);
+    },
+  });
   const busy = status === "submitted" || status === "streaming";
 
   useEffect(() => {
@@ -65,6 +133,41 @@ export function Chat({ name }: { name: string }) {
   useEffect(() => {
     bottom.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
+
+  // Browser-only settings are read after mount so the server render matches the first client render.
+  useEffect(() => {
+    setMealChip(MEAL_SUGGESTION[mealSlot(new Date().getHours())]);
+    setCanListen(Boolean(recognizerCtor()));
+    const savedLang = load("genie.lang");
+    if (savedLang === "en-IN" || savedLang === "hi-IN") setLang(savedLang);
+    setReadReplies(load("genie.readReplies") === "1");
+    return () => {
+      recognizer.current?.stop();
+      if ("speechSynthesis" in window) speechSynthesis.cancel();
+    };
+  }, []);
+
+  const toggleMic = () => {
+    if (listening) {
+      recognizer.current?.stop();
+      return;
+    }
+    const Ctor = recognizerCtor();
+    if (!Ctor) return;
+    if ("speechSynthesis" in window) speechSynthesis.cancel();
+    const r = new Ctor();
+    r.lang = lang;
+    r.interimResults = true;
+    r.continuous = false;
+    // The transcript only fills the box; the user reads it and presses Send.
+    r.onresult = (e) => setInput(Array.from(e.results, (res) => res[0]?.transcript ?? "").join(""));
+    r.onerror = (e) => setMicError(e.error === "not-allowed" ? "Microphone access was blocked." : e.error === "no-speech" ? "Didn't catch that. Try again." : "Voice input failed.");
+    r.onend = () => setListening(false);
+    recognizer.current = r;
+    setMicError("");
+    setListening(true);
+    r.start();
+  };
 
   const send = (text: string) => {
     if (!text.trim() || busy) return;
@@ -89,7 +192,7 @@ export function Chat({ name }: { name: string }) {
             <div className="empty">
               <p>Hi{name ? ` ${name}` : ""}! What would you like to eat?</p>
               <div className="suggestions">
-                {SUGGESTIONS.map((s) => (
+                {(mealChip ? [mealChip, ...SUGGESTIONS] : SUGGESTIONS).map((s) => (
                   <button key={s} onClick={() => send(s)}>
                     {s}
                   </button>
@@ -129,9 +232,51 @@ export function Chat({ name }: { name: string }) {
             send(input);
           }}
         >
-          <input value={input} onChange={(e) => setInput(e.target.value)} placeholder="Ask Genie for food…" autoFocus />
+          {canListen && (
+            <button
+              type="button"
+              className={`mic ${listening ? "on" : ""}`}
+              onClick={toggleMic}
+              aria-pressed={listening}
+              aria-label={listening ? "Stop listening" : "Speak your order"}
+              title={listening ? "Stop listening" : "Speak your order"}
+            >
+              {listening ? "■" : "🎤"}
+            </button>
+          )}
+          <input value={input} onChange={(e) => setInput(e.target.value)} placeholder={listening ? "Listening…" : "Ask Genie for food…"} autoFocus />
           <button disabled={busy || !input.trim()}>Send</button>
         </form>
+        <div className="voice">
+          <select
+            value={lang}
+            aria-label="Voice language"
+            onChange={(e) => {
+              const next = e.target.value as Lang;
+              setLang(next);
+              save("genie.lang", next);
+            }}
+          >
+            {Object.entries(LANGS).map(([code, label]) => (
+              <option key={code} value={code}>
+                {label}
+              </option>
+            ))}
+          </select>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={readReplies}
+              onChange={(e) => {
+                setReadReplies(e.target.checked);
+                save("genie.readReplies", e.target.checked ? "1" : "0");
+                if (!e.target.checked && "speechSynthesis" in window) speechSynthesis.cancel();
+              }}
+            />
+            Read replies
+          </label>
+          <span className="muted">{micError || "Voice uses your browser's speech service."}</span>
+        </div>
       </section>
 
       <aside className="panel">

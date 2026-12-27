@@ -2,6 +2,10 @@
 
 Order food from any MCP-capable AI assistant. India AI Open, Round 2 (AI Engineer, Build).
 
+**Live:**
+
+- API and MCP server: https://twiggy-api-ei6t.onrender.com (MCP at `/mcp`, health at `/health`). It runs on Render's free plan, which sleeps when idle, so the first request after a pause can take up to a minute.
+
 Three pieces:
 
 - **Twiggy Commerce API** (`packages/api`): restaurants, menus, carts, orders and an order-status simulator, seeded from `data/`.
@@ -16,6 +20,18 @@ packages/genie   Gemini agent over the MCP tools (AI SDK)
 apps/web         Next.js chat UI for Genie
 evals            end-to-end intent runner + deterministic checks
 ```
+
+## Where AI is used
+
+- **Genie** is the only AI component. A Gemini model (via the AI SDK) turns a chat message into MCP tool calls: profile, search, menu, cart, preview and order. It has no other tools and no direct database access.
+- **The server stays deterministic.** Diet and allergen checks, prices, ETAs, confirmations and the order simulator are plain code, so a model mistake can't place an unsafe or unconfirmed order.
+- **Evals** score Genie from its tool trace with deterministic checks, not with an LLM judge.
+
+## Genie extras
+
+- **Voice.** The mic button in the chat box uses the browser's speech recognition (Chrome, Edge, Safari) in English (India) or Hindi. The transcript fills the box and you press Send yourself, so nothing is ordered on a misheard word. "Read replies" speaks Genie's answers with the browser's speech synthesis. The button is hidden in browsers without speech recognition, such as Firefox. Nothing is sent to an extra service: voice uses the browser's built-in speech engine.
+- **Hinglish and Hindi.** Genie replies in the language and script you write in. Words such as "sasta", "teekha", "jaldi" and "bina pyaaz-lehsun" become price, spice, ETA and Jain filters. Try "Kuch teekha chahiye 250 ke andar, jaldi".
+- **Time of day.** Each turn tells Genie the current time in IST (all six dataset cities are in IST and Vercel runs in UTC) and the meal slot: breakfast, lunch, evening snacks, dinner or late night. For open-ended requests it leans towards that meal, and the first suggestion chip changes with your local time. Evals call `runTurn`, which doesn't add the time, so eval runs stay reproducible.
 
 ## Run it
 
@@ -44,7 +60,7 @@ The API goes on Render and the web app on Vercel, both backed by one Neon Postgr
    - `GOOGLE_GENERATIVE_AI_API_KEY` and `GENIE_MODEL`
    - `ENABLE_EXPERIMENTAL_COREPACK=1`, so Vercel uses the pnpm version pinned in `package.json`
 
-MCP clients connect to `https://<service>.onrender.com/mcp`. Render's free plan sleeps after 15 minutes idle, so the first request after a pause takes about a minute.
+MCP clients connect to `https://<service>.onrender.com/mcp`; the live one is `https://twiggy-api-ei6t.onrender.com/mcp`. Render's free plan sleeps after 15 minutes idle, so the first request after a pause takes about a minute.
 
 ## Test tokens
 
@@ -136,6 +152,26 @@ The three failures:
 
 - **#20 and #34 "a dessert under 150"** (real weakness). No safe dessert exists under ₹150 for these profiles. Genie says so, and after the simulated user twice answers "You pick the best option for me and go ahead", it orders a ₹228 / ₹184 dish. In #34 it named the ₹184 price and asked first; in #20 it didn't flag that ₹228 was over budget. The budget lives only in the prompt, which the lite model doesn't hold reliably; the server doesn't know the user's budget. An earlier run of the previous prompt scored 38/40 with #20 passing, so these intents vary from run to run.
 - **#10 "chinese food, I am allergic to soy"** (grader false negative). Genie searched with `avoid_allergens: ["soy"]`, added nothing, said nothing soy-free was available and offered other cuisines. The reply says "free of soy", which the `DECLINES` pattern in `evals/checks.ts` doesn't match.
+
+## What broke and how I fixed it
+
+- **JSON stored as a string.** postgres-js v4 encodes a JS string passed to a `jsonb` parameter a second time, so cart and order JSON came back as a quoted string instead of an object. Every `jsonb` parameter is now cast with `$n::text::jsonb` (`packages/db`).
+- **Turbopack couldn't resolve the workspace packages.** The packages import each other with `./x.js` specifiers (NodeNext style) that point at `.ts` files, and Turbopack in Next 16 couldn't resolve them. The web app builds with `next build --webpack` and a webpack `extensionAlias` that maps `.js` to `.ts` (`apps/web/next.config.ts`).
+- **Gemini free-tier rate limits.** The first eval runs failed with 429s partway through. The runner gained `--rpm` and `--concurrency` flags; full runs use `--rpm 14 --concurrency 1` to stay under 15 requests a minute.
+- **Eval #34 still goes over budget.** After a prompt rule saying a price limit is a hard cap, Genie now names the ₹184 price and asks before going over the ₹150 budget, but the simulated user's "go ahead" still counts as consent. A prompt can't fully hold the budget on the lite model. The real fix is to enforce it on the server (see Roadmap).
+- **"Main dish" requests returned desserts.** The dataset has no course field, so search works only on dish and cuisine words, and a vague "main dish" query can match desserts. This is still open; a course and budget filter on `search_dishes` is on the Roadmap.
+
+## Roadmap
+
+- **Weather suggestions (about half a day).** Fetch the weather for the user's city from Open-Meteo (free, no key) and add it to the same per-turn context as the time, or expose it as a `get_weather` MCP tool. Rain or cold leans to hot comfort food, heat to light or cold dishes. Cache each city's weather for 30 minutes.
+- **Group orders through a shared link (2–3 days).**
+  - Schema: `carts.share_token`, a `cart_members` table and `added_by` on cart items.
+  - REST `POST /v1/cart/share` and `POST /v1/carts/:token/join`, plus a `share_cart` MCP tool.
+  - A `/join/[token]` page where a friend signs in or uses a demo profile, then adds items.
+  - Rules: the cart stays single-restaurant, each item is checked against the diet and allergens of the person who adds it, and only the host can preview or place the order. Adding an item bumps the cart version, which already invalidates an outstanding confirmation.
+- **Server-side voice (about a day).** Sarvam speech-to-text and text-to-speech, for Firefox support and better accuracy in Indian languages than the browser's engine.
+- **Course and budget filters on search.** A course field and a server-side budget on `search_dishes` would fix eval misses #20 and #34 and the desserts-for-mains problem.
+- **Also:** Langfuse tracing, MCP elicitation for order confirmation, an MCP Apps cart and checkout UI, OAuth 2.1 with PKCE on `/mcp`, and coupons and order tracking to match Swiggy's tool set.
 
 ## Tests
 

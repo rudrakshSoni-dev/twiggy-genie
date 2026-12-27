@@ -1,6 +1,7 @@
 import { convertToModelMessages, type UIMessage } from "ai";
 import { connectTwiggy, streamTurn } from "@twiggy/genie";
 import { API_URL } from "@/lib/api";
+import { mealContext } from "@/lib/meal";
 import { getSession } from "@/lib/session";
 
 export const maxDuration = 60;
@@ -14,6 +15,7 @@ export async function POST(req: Request) {
   const result = streamTurn({
     session: twiggy,
     messages: await convertToModelMessages(messages.slice(-40), { ignoreIncompleteToolCalls: true }),
+    context: mealContext(),
     onFinish: () => void twiggy.close(),
   });
   return result.toUIMessageStreamResponse({
