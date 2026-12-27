@@ -60,6 +60,8 @@ The API goes on Render and the web app on Vercel, both backed by one Neon Postgr
    - `GOOGLE_GENERATIVE_AI_API_KEY` and `GENIE_MODEL`
    - `ENABLE_EXPERIMENTAL_COREPACK=1`, so Vercel uses the pnpm version pinned in `package.json`
 
+**Or run the web app on Render too.** The same Blueprint also defines `twiggy-genie-web`. Render generates `JWT_SECRET`, and you paste only `GOOGLE_GENERATIVE_AI_API_KEY` when prompted. Set `API_URL` in `render.yaml` to your API's URL first.
+
 MCP clients connect to `https://<service>.onrender.com/mcp`; the live one is `https://twiggy-api-ei6t.onrender.com/mcp`. Render's free plan sleeps after 15 minutes idle, so the first request after a pause takes about a minute.
 
 ## Test tokens

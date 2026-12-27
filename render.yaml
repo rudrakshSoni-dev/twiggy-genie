@@ -1,4 +1,4 @@
-# Twiggy Commerce API (REST + MCP) on Render. The web app deploys separately on Vercel.
+# Twiggy Commerce API (REST + MCP) and the Genie web app on Render.
 services:
   - type: web
     name: twiggy-api
@@ -19,3 +19,22 @@ services:
         value: "true"
       - key: SIM_SPEED
         value: "1"
+  # Genie web app. It can also run on Vercel (root apps/web); this is the same app on Render.
+  - type: web
+    name: twiggy-genie-web
+    runtime: node
+    plan: free
+    buildCommand: corepack enable && pnpm install --frozen-lockfile --prod=false && pnpm --filter @twiggy/web build
+    startCommand: pnpm --filter @twiggy/web exec next start --port $PORT
+    healthCheckPath: /
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: API_URL
+        value: https://twiggy-api-ei6t.onrender.com
+      - key: JWT_SECRET
+        generateValue: true
+      - key: GOOGLE_GENERATIVE_AI_API_KEY
+        sync: false
+      - key: GENIE_MODEL
+        value: gemini-3.5-flash-lite
