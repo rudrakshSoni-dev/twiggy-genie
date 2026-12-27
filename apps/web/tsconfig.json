@@ -5,6 +5,8 @@
     "jsx": "preserve",
     "allowJs": false,
     "incremental": true,
+    // beUI components are copied in as source by the shadcn CLI and are not written for this flag.
+    "noUncheckedIndexedAccess": false,
     "types": ["node", "react", "react-dom"],
     "plugins": [{ "name": "next" }],
     "paths": { "@/*": ["./*"] }
