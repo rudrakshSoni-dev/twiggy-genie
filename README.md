@@ -4,7 +4,8 @@ Order food from any MCP-capable AI assistant. India AI Open, Round 2 (AI Enginee
 
 **Live:**
 
-- API and MCP server: https://twiggy-api-ei6t.onrender.com (MCP at `/mcp`, health at `/health`). It runs on Render's free plan, which sleeps when idle, so the first request after a pause can take up to a minute.
+- Genie web app: https://twiggy-genie-web-n03z.onrender.com
+- API and MCP server: https://twiggy-api-ei6t.onrender.com (MCP at `/mcp`, health at `/health`). Both run on Render's free plan, which sleeps when idle, so the first request after a pause can take up to a minute.
 
 Three pieces:
 

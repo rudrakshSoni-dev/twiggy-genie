@@ -28,5 +28,5 @@ export function mealContext(now = new Date()): string {
   }).formatToParts(now);
   const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
   const hour = Number(get("hour"));
-  return `Now: ${get("weekday")} ${get("hour")}:${get("minute")} IST, ${mealSlot(hour)} time. For open-ended requests, lean towards dishes that suit this meal; never override the user's explicit ask.`;
+  return `Now: ${get("weekday")} ${get("hour")}:${get("minute")} IST, ${mealSlot(hour)} time. For open-ended requests, lean towards dishes that suit this meal; never override the user's explicit ask. Timestamps from tools are UTC; when you mention a clock time, convert it to IST (UTC+5:30) or just give the minutes.`;
 }
