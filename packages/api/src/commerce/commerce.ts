@@ -552,8 +552,16 @@ export class Commerce {
       placed_at: o.placed_at.toISOString(),
       eta_minutes: o.eta_minutes,
       expected_delivery_at: status === "CANCELLED" ? null : expectedDeliveryAt(timing, this.simSpeed).toISOString(),
+      // All dataset cities are in IST; agents should quote this rather than convert the UTC timestamp themselves.
+      expected_delivery_ist: status === "CANCELLED" ? null : istClock(expectedDeliveryAt(timing, this.simSpeed)),
     };
   }
+}
+
+const IST_CLOCK = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit", hour12: true });
+
+function istClock(at: Date): string {
+  return `${IST_CLOCK.format(at).toUpperCase()} IST`;
 }
 
 function clampLimit(limit: number | undefined, fallback: number): number {

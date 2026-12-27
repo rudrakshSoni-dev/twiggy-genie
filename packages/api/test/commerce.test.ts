@@ -165,9 +165,11 @@ describe("ordering", () => {
     const p2 = await commerce.previewOrder(veg);
     const o2 = await commerce.placeOrder(veg, p2.confirmation_id);
     if (o2.status !== "placed") throw new Error("not placed");
+    expect(o2.order.expected_delivery_ist).toMatch(/^\d{1,2}:\d{2} (AM|PM) IST$/);
     const cancelled = await commerce.cancelOrder(veg, o2.order.id);
     expect(cancelled.status).toBe("CANCELLED");
     expect(cancelled.expected_delivery_at).toBeNull();
+    expect(cancelled.expected_delivery_ist).toBeNull();
   });
 
   it("never shows one user another user's orders", async () => {
