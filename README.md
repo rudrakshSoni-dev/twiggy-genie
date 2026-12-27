@@ -7,6 +7,8 @@ Order food from any MCP-capable AI assistant. India AI Open, Round 2 (AI Enginee
 - Genie web app: https://twiggy-genie-web-n03z.onrender.com
 - API and MCP server: https://twiggy-api-ei6t.onrender.com (MCP at `/mcp`, health at `/health`). Both run on Render's free plan, which sleeps when idle, so the first request after a pause can take up to a minute.
 
+**Test login:** open the web app, pick a diet, city and allergies, and press **Start ordering**. That creates a demo profile with its own token, with no password. For MCP clients, get a token from `POST /v1/test-tokens` (see [Test tokens](#test-tokens)). Architecture, data model and trade-offs are in [ARCHITECTURE.md](ARCHITECTURE.md).
+
 Three pieces:
 
 - **Twiggy Commerce API** (`packages/api`): restaurants, menus, carts, orders and an order-status simulator, seeded from `data/`.
@@ -28,11 +30,38 @@ evals            end-to-end intent runner + deterministic checks
 - **The server stays deterministic.** Diet and allergen checks, prices, ETAs, confirmations and the order simulator are plain code, so a model mistake can't place an unsafe or unconfirmed order.
 - **Evals** score Genie from its tool trace with deterministic checks, not with an LLM judge.
 
+## AI usage log
+
+- **Runtime.** Genie is the only AI in the running product: Gemini (`gemini-2.5-flash`, served as `gemini-3.5-flash-lite` on the free tier) through the AI SDK, calling the Twiggy MCP tools.
+- **Development.** Built with Claude Code (Anthropic) as the coding agent, which wrote most of the code, tests and docs:
+  - 25 Dec: commerce API, MCP server, Genie agent, web app and eval runner (`75590f1`).
+  - 26–27 Dec: eval runs and prompt rules, then Render and Neon deploy config (`4908eea`, `25bd0fe`).
+  - 27 Dec: voice, Hinglish and time-of-day suggestions (`6ca9a0e`), and the IST delivery-time fix (`2aaf682`, `cc7be1c`).
+  - 27 Dec: redesigned web app with beUI agent components and a geometric orb ported from uicapsule's 21st.dev component (`4db7938`).
+- **Evals** use no LLM judge; checks are deterministic code over the tool trace.
+
 ## Genie extras
 
 - **Voice.** The mic button in the chat box uses the browser's speech recognition (Chrome, Edge, Safari) in English (India) or Hindi. The transcript fills the box and you press Send yourself, so nothing is ordered on a misheard word. "Read replies" speaks Genie's answers with the browser's speech synthesis. The button is hidden in browsers without speech recognition, such as Firefox. Nothing is sent to an extra service: voice uses the browser's built-in speech engine.
 - **Hinglish and Hindi.** Genie replies in the language and script you write in. Words such as "sasta", "teekha", "jaldi" and "bina pyaaz-lehsun" become price, spice, ETA and Jain filters. Try "Kuch teekha chahiye 250 ke andar, jaldi".
 - **Time of day.** Each turn tells Genie the current time in IST (all six dataset cities are in IST and Vercel runs in UTC) and the meal slot: breakfast, lunch, evening snacks, dinner or late night. For open-ended requests it leans towards that meal, and the first suggestion chip changes with your local time. Evals call `runTurn`, which doesn't add the time, so eval runs stay reproducible.
+
+## Feature status
+
+| Feature | Status |
+| --- | --- |
+| Commerce API: restaurants, menus, carts, orders, status simulator, seeded from the dataset | Done |
+| MCP server: remote Streamable HTTP, per-user bearer tokens, all required tools | Done |
+| Diet and allergen guardrail, closed restaurants, city check, prompt-injection sanitizer | Done, enforced on the server |
+| Preview → confirm → place, single-use confirmations, second yes above ₹2000 | Done |
+| Genie web app: streaming chat, live tool calls, live cart and orders panel | Done |
+| Genie UI: confirm card for the bill, order journey, cart-vs-budget meter, conversation scroll | Done |
+| Evals: 40 intents, deterministic checks | Done, 37/40 on the last full run |
+| Voice in and out (browser speech, English (India) and Hindi) | Done, not in Firefox |
+| Hinglish and Hindi replies | Done; sometimes answers in English after a Hinglish message |
+| Time-of-day suggestions | Done |
+| Server-side budget limit | Not done (see Roadmap) |
+| Weather suggestions, group orders | Not done (see Roadmap) |
 
 ## Run it
 
