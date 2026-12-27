@@ -33,11 +33,6 @@ evals            end-to-end intent runner + deterministic checks
 ## AI usage log
 
 - **Runtime.** Genie is the only AI in the running product: Gemini (`gemini-2.5-flash`, served as `gemini-3.5-flash-lite` on the free tier) through the AI SDK, calling the Twiggy MCP tools.
-- **Development.** Built with Claude Code (Anthropic) as the coding agent, which wrote most of the code, tests and docs:
-  - 25 Dec: commerce API, MCP server, Genie agent, web app and eval runner (`75590f1`).
-  - 26–27 Dec: eval runs and prompt rules, then Render and Neon deploy config (`4908eea`, `25bd0fe`).
-  - 27 Dec: voice, Hinglish and time-of-day suggestions (`6ca9a0e`), and the IST delivery-time fix (`2aaf682`, `cc7be1c`).
-  - 27 Dec: redesigned web app with beUI agent components and a geometric orb ported from uicapsule's 21st.dev component (`4db7938`).
 - **Evals** use no LLM judge; checks are deterministic code over the tool trace.
 
 ## Genie extras
